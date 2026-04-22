@@ -1,0 +1,2432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Composite Ranking Engine — Romantic</title>
+<style>
+  :root {
+    --bg: #15151c;
+    --bg-2: #1a1a22;
+    --panel: #20202a;
+    --panel-2: #262631;
+    --panel-3: #2d2d39;
+    --border: #33333f;
+    --border-strong: #42424f;
+    --border-glow: #525262;
+    --text: #f5f5f7;
+    --text-2: #d4d4dc;
+    --text-3: #a0a0ab;
+    --text-4: #7a7a86;
+    --accent: #b49cff;
+    --accent-dim: rgba(180, 156, 255, 0.15);
+    --accent-border: rgba(180, 156, 255, 0.4);
+    --ok: #5de894;
+    --ok-dim: rgba(93, 232, 148, 0.13);
+    --err: #ff8a8a;
+    --err-dim: rgba(255, 138, 138, 0.13);
+    --warn: #ffc94d;
+    --warn-dim: rgba(255, 201, 77, 0.13);
+    --sig-image: #7cb5ff;
+    --sig-review: #d29cff;
+    --sig-tag: #5de894;
+    --sig-model: #ffc94d;
+    --sig-distance: #ff8a8a;
+    --mono: "SF Mono", "JetBrains Mono", "Fira Code", Consolas, Monaco, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    font-size: 13px;
+    line-height: 1.5;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  .app {
+    max-width: 1600px;
+    margin: 0 auto;
+    padding: 20px 24px 80px;
+  }
+
+  /* ── HEADER ─────────────────────────────────────────── */
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding-bottom: 18px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .title-block h1 {
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+  .title-block .subtitle {
+    font-size: 12px;
+    color: var(--text-3);
+    margin-top: 2px;
+    font-family: var(--mono);
+  }
+  .header-actions { display: flex; gap: 8px; }
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    padding: 4px 9px;
+    border-radius: 4px;
+    font-size: 11px;
+    color: var(--text-3);
+    font-family: var(--mono);
+  }
+  .status-pill.active { color: var(--ok); border-color: rgba(74, 222, 128, 0.3); background: var(--ok-dim); }
+  .status-pill .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--text-4);
+  }
+  .status-pill.active .dot { background: var(--ok); box-shadow: 0 0 6px rgba(74, 222, 128, 0.6); }
+
+  /* ── BUTTONS ────────────────────────────────────────── */
+  .btn {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    padding: 6px 12px;
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.12s ease;
+    font-family: inherit;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--panel-3); border-color: var(--border-glow); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn.primary {
+    background: var(--accent);
+    color: #0f0f15;
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  .btn.primary:hover { background: #9a7aec; }
+  .btn.primary:disabled { background: var(--panel-3); color: var(--text-3); border-color: var(--border); }
+  .btn.ghost { background: transparent; }
+
+  /* ── SECTIONS ───────────────────────────────────────── */
+  .section {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 16px;
+    overflow: hidden;
+  }
+  .section-head {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-2);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .section-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-2);
+  }
+  .section-meta {
+    font-size: 10px;
+    color: var(--text-4);
+    font-family: var(--mono);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .section-body { padding: 14px; }
+
+  /* ── UPLOAD ZONES ──────────────────────────────────── */
+  .uploads {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+  @media (max-width: 1000px) { .uploads { grid-template-columns: repeat(2, 1fr); } }
+
+  .drop-zone {
+    border: 1px dashed var(--border-strong);
+    border-radius: 6px;
+    padding: 12px;
+    background: var(--panel-2);
+    cursor: pointer;
+    transition: all 0.15s ease;
+    position: relative;
+    min-height: 100px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .drop-zone:hover { border-color: var(--accent); background: var(--panel-3); }
+  .drop-zone.dragover { border-color: var(--accent); background: var(--accent-dim); }
+  .drop-zone.loaded { border-style: solid; border-color: var(--ok); background: rgba(74, 222, 128, 0.04); }
+  .drop-zone.error { border-color: var(--err); background: var(--err-dim); }
+  .drop-zone.optional::after {
+    content: 'OPT';
+    position: absolute;
+    top: 8px; right: 8px;
+    font-size: 9px;
+    color: var(--text-4);
+    font-family: var(--mono);
+    letter-spacing: 0.06em;
+  }
+  .drop-zone input[type="file"] {
+    position: absolute;
+    opacity: 0;
+    width: 100%;
+    height: 100%;
+    left: 0; top: 0;
+    cursor: pointer;
+  }
+  .dz-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dz-title .sig-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+  }
+  .dz-schema {
+    font-size: 10px;
+    color: var(--text-4);
+    font-family: var(--mono);
+    margin-top: 4px;
+    line-height: 1.4;
+  }
+  .dz-status {
+    margin-top: 10px;
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--text-3);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .drop-zone.loaded .dz-status { color: var(--ok); }
+  .drop-zone.error .dz-status { color: var(--err); }
+  .dz-clear {
+    position: absolute;
+    bottom: 10px; right: 10px;
+    font-size: 10px;
+    color: var(--text-4);
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    z-index: 2;
+  }
+  .dz-clear:hover { color: var(--err); border-color: var(--err); }
+
+  /* ── LOCATION INPUT ─────────────────────────────────── */
+  .loc-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .loc-input {
+    flex: 1;
+    background: var(--panel-2);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    padding: 8px 12px;
+    border-radius: 5px;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .loc-input:focus { border-color: var(--accent); }
+  .loc-result {
+    font-size: 11px;
+    color: var(--text-3);
+    font-family: var(--mono);
+    margin-top: 8px;
+    display: flex;
+    gap: 12px;
+  }
+  .loc-result .ok { color: var(--ok); }
+  .loc-result .err { color: var(--err); }
+
+  /* ── DIAGNOSTICS ────────────────────────────────────── */
+  .diag-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  @media (max-width: 900px) { .diag-grid { grid-template-columns: repeat(2, 1fr); } }
+
+  .diag-card {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+  }
+  .diag-card.disabled { opacity: 0.5; }
+  .diag-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .diag-name {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .diag-weight {
+    font-size: 14px;
+    font-weight: 700;
+    font-family: var(--mono);
+  }
+  .diag-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 4px;
+    margin-top: 4px;
+    font-size: 10px;
+    font-family: var(--mono);
+  }
+  .diag-stat-label { color: var(--text-4); }
+  .diag-stat-val { color: var(--text-2); }
+  .diag-coverage-bar {
+    height: 3px;
+    background: var(--panel);
+    border-radius: 2px;
+    margin-top: 6px;
+    overflow: hidden;
+  }
+  .diag-coverage-fill {
+    height: 100%;
+    transition: width 0.3s ease;
+  }
+
+  /* ── MAIN GRID ──────────────────────────────────────── */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 1000px) { .main-grid { grid-template-columns: 1fr; } }
+
+  /* ── WEIGHT SLIDERS ─────────────────────────────────── */
+  .weight-toggle {
+    display: flex;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 2px;
+    margin-bottom: 14px;
+  }
+  .weight-toggle button {
+    flex: 1;
+    background: transparent;
+    border: none;
+    color: var(--text-3);
+    padding: 5px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: 3px;
+    font-family: inherit;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    transition: all 0.15s;
+  }
+  .weight-toggle button.active {
+    background: var(--panel-3);
+    color: var(--text);
+  }
+
+  .weight-row {
+    margin-bottom: 12px;
+  }
+  .weight-row:last-child { margin-bottom: 0; }
+  .weight-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 5px;
+  }
+  .weight-name {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-2);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .weight-val {
+    font-size: 12px;
+    font-weight: 700;
+    font-family: var(--mono);
+  }
+  .weight-val.auto-lock { color: var(--text-4); }
+  .weight-val.manual { color: var(--accent); }
+  input[type="range"] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 4px;
+    background: var(--panel-2);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"]:disabled { opacity: 0.5; cursor: not-allowed; }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 13px; height: 13px;
+    background: var(--text);
+    border-radius: 50%;
+    cursor: grab;
+    border: 2px solid var(--bg);
+  }
+  input[type="range"]:disabled::-webkit-slider-thumb { background: var(--text-4); cursor: not-allowed; }
+  input[type="range"]::-moz-range-thumb {
+    width: 13px; height: 13px;
+    background: var(--text);
+    border-radius: 50%;
+    cursor: grab;
+    border: 2px solid var(--bg);
+  }
+
+  .weight-stack-bar {
+    height: 6px;
+    border-radius: 3px;
+    overflow: hidden;
+    display: flex;
+    background: var(--panel-2);
+    margin-top: 14px;
+  }
+  .weight-stack-bar > div { transition: width 0.25s ease; }
+
+  /* ── HYPERPARAMETERS ────────────────────────────────── */
+  .hyper-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 7px 0;
+    font-size: 11px;
+    border-bottom: 1px solid var(--border);
+  }
+  .hyper-row:last-child { border-bottom: none; }
+  .hyper-label {
+    color: var(--text-2);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .hyper-label .info {
+    color: var(--text-4);
+    cursor: help;
+    font-size: 10px;
+  }
+  .hyper-val {
+    font-family: var(--mono);
+    font-weight: 600;
+    color: var(--text);
+    min-width: 36px;
+    text-align: right;
+  }
+
+  /* ── TABLE ──────────────────────────────────────────── */
+  .table-wrap {
+    overflow-x: auto;
+    max-height: 70vh;
+    overflow-y: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  thead {
+    background: var(--bg-2);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  th {
+    padding: 10px 10px;
+    text-align: left;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-3);
+    font-weight: 600;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    background: var(--bg-2);
+  }
+  th.num { text-align: right; }
+  th.center { text-align: center; }
+  td {
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12.5px;
+    vertical-align: middle;
+  }
+  td.num { text-align: right; font-family: var(--mono); }
+  td.center { text-align: center; }
+  tbody tr { transition: background 0.1s; cursor: pointer; }
+  tbody tr:hover { background: var(--panel-2); }
+  tbody tr.expanded { background: var(--panel-2); }
+
+  .rank-cell {
+    width: 44px;
+    font-weight: 700;
+    font-family: var(--mono);
+  }
+  .rank-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px; height: 26px;
+    background: var(--panel-2);
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .rank-badge.top3 {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .movement {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: 700;
+    min-width: 34px;
+    font-family: var(--mono);
+  }
+  .movement.up { background: var(--ok-dim); color: var(--ok); }
+  .movement.down { background: var(--err-dim); color: var(--err); }
+  .movement.flat { color: var(--text-4); }
+
+  .name-cell {
+    font-weight: 500;
+    color: var(--text);
+    min-width: 180px;
+  }
+  .res-id {
+    color: var(--text-4);
+    font-size: 10.5px;
+    margin-left: 6px;
+    font-family: var(--mono);
+  }
+
+  .score-cell {
+    position: relative;
+    width: 74px;
+    text-align: right;
+    padding-right: 14px;
+  }
+  .score-val { font-weight: 500; font-family: var(--mono); font-size: 12px; }
+  .score-val.muted { color: var(--text-4); }
+  .score-bar-wrap {
+    margin-top: 2px;
+    height: 2px;
+    background: var(--panel-2);
+    border-radius: 1px;
+    overflow: hidden;
+  }
+  .score-bar { height: 100%; transition: width 0.25s ease; }
+
+  .composite-cell { width: 110px; }
+  .comp-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    justify-content: flex-end;
+  }
+  .comp-val {
+    font-weight: 700;
+    font-size: 13px;
+    font-family: var(--mono);
+    min-width: 45px;
+    text-align: right;
+  }
+  .comp-bar-wrap {
+    flex: 1;
+    max-width: 48px;
+    height: 4px;
+    background: var(--panel-2);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .comp-bar {
+    height: 100%;
+    background: var(--accent);
+    transition: width 0.25s ease;
+  }
+
+  .expand-icon {
+    color: var(--text-4);
+    transition: transform 0.2s;
+    display: inline-block;
+    width: 12px;
+    font-size: 10px;
+  }
+  tr.expanded .expand-icon { transform: rotate(90deg); color: var(--accent); }
+
+  /* ── DETAIL DRAWER ──────────────────────────────────── */
+  .detail-row td {
+    padding: 0;
+    background: var(--bg-2);
+    border-bottom: 2px solid var(--border);
+  }
+  .detail-content {
+    padding: 18px 24px;
+    border-left: 3px solid var(--accent);
+  }
+  .detail-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 1100px) { .detail-grid { grid-template-columns: repeat(2, 1fr); } }
+  .detail-signal {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+  }
+  .detail-signal.disabled { opacity: 0.4; }
+  .detail-signal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .detail-signal-name {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .detail-signal-stats {
+    font-size: 10.5px;
+    font-family: var(--mono);
+    color: var(--text-2);
+    line-height: 1.7;
+  }
+  .detail-signal-stats .k { color: var(--text-4); }
+  .detail-signal-stats .v { color: var(--text); font-weight: 600; }
+  .detail-signal-contrib {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    font-family: var(--mono);
+  }
+
+  .tag-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 6px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 2px 7px;
+    border-radius: 10px;
+    font-size: 10.5px;
+    line-height: 1.4;
+  }
+  .chip.pos { border-color: rgba(74, 222, 128, 0.3); }
+  .chip.neg { border-color: rgba(248, 113, 113, 0.3); }
+  .chip .contrib {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    font-size: 9.5px;
+    font-family: var(--mono);
+  }
+  .chip .contrib.pos { color: var(--ok); }
+  .chip .contrib.neg { color: var(--err); }
+
+  .math-box {
+    background: #08080c;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px 14px;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.85;
+    color: var(--text-3);
+    overflow-x: auto;
+  }
+  .math-box .hl { color: var(--text); font-weight: 600; }
+  .math-box .acc { color: var(--accent); font-weight: 700; }
+  .math-box .step {
+    color: var(--text-4);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    display: block;
+    margin-top: 8px;
+    margin-bottom: 2px;
+  }
+  .math-box .step:first-child { margin-top: 0; }
+
+  /* ── EMPTY / LOADING STATES ─────────────────────────── */
+  .empty-state {
+    padding: 50px 20px;
+    text-align: center;
+    color: var(--text-4);
+  }
+  .empty-state .big {
+    font-size: 14px;
+    color: var(--text-2);
+    margin-bottom: 4px;
+  }
+  .empty-state .small {
+    font-size: 11px;
+    font-family: var(--mono);
+  }
+
+  /* ── SCROLLBARS ─────────────────────────────────────── */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--border-glow); }
+
+  /* ── TOAST ──────────────────────────────────────────── */
+  .toast {
+    position: fixed;
+    bottom: 20px; right: 20px;
+    background: var(--panel);
+    border: 1px solid var(--border-strong);
+    border-left: 3px solid var(--accent);
+    border-radius: 5px;
+    padding: 10px 14px;
+    font-size: 12px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    z-index: 1000;
+    max-width: 340px;
+    font-family: var(--mono);
+  }
+  .toast.err { border-left-color: var(--err); }
+  .toast.ok { border-left-color: var(--ok); }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- HEADER -->
+  <header>
+    <div class="title-block">
+      <h1>Group Context Affinity Scorer</h1>
+      <div class="subtitle">multi-signal composite ranking &nbsp;·&nbsp; image + review + tag</div>
+    </div>
+    <div class="header-actions">
+      <span class="status-pill" id="pipeline-status"><span class="dot"></span>AWAITING DATA</span>
+      <button class="btn ghost" onclick="exportCSV()" id="export-btn" disabled>Export CSV</button>
+      <button class="btn ghost" onclick="resetAll()">Reset</button>
+    </div>
+  </header>
+
+  <!-- CONTEXT SELECTOR -->
+  <div class="section">
+    <div class="section-head">
+      <div class="section-title">Context</div>
+      <div class="section-meta" id="context-meta">ROMANTIC</div>
+    </div>
+    <div class="section-body">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <select id="context-select" class="loc-input" style="flex:0 0 200px;cursor:pointer" onchange="onContextChange()">
+          <option value="romantic" selected>Romantic / Date Night</option>
+          <option value="family">Family Dining</option>
+          <option value="friends">Friends Hangout</option>
+          <option value="birthday">Birthday / Celebration</option>
+          <option value="business">Business Meal</option>
+          <option value="solo">Solo Dining</option>
+          <option value="custom">Custom</option>
+        </select>
+        <div style="font-size:11px;color:var(--text-3);font-family:var(--mono)" id="context-desc">Candlelit, private, scenic — penalises party/family/loud venues</div>
+      </div>
+      <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap" id="context-tags"></div>
+    </div>
+  </div>
+
+  <!-- STEP 1 — FILE UPLOADS -->
+  <div class="section">
+    <div class="section-head">
+      <div class="section-title">① Data Ingestion</div>
+      <div class="section-meta" id="ingestion-meta">0 / 4 required</div>
+    </div>
+    <div class="section-body">
+      <div class="uploads">
+        <!-- IMAGE -->
+        <label class="drop-zone optional" id="dz-image" data-signal="image">
+          <input type="file" accept=".csv" onchange="handleFile(event, 'image')" />
+          <div>
+            <div class="dz-title"><span class="sig-dot" style="background:var(--sig-image)"></span>IMAGE SCORES</div>
+            <div class="dz-schema">res, name, cosine_score,<br>photo_quality_score, image_count</div>
+          </div>
+          <div class="dz-status">· Drop file (optional)</div>
+        </label>
+
+        <!-- REVIEW -->
+        <label class="drop-zone optional" id="dz-review" data-signal="review">
+          <input type="file" accept=".csv" onchange="handleFile(event, 'review')" />
+          <div>
+            <div class="dz-title"><span class="sig-dot" style="background:var(--sig-review)"></span>REVIEW SCORES</div>
+            <div class="dz-schema">res_id, res_name, reviews_used,<br>romantic_score, confidence, verdict</div>
+          </div>
+          <div class="dz-status">· Drop file (optional)</div>
+        </label>
+
+        <!-- TAG -->
+        <label class="drop-zone optional" id="dz-tag" data-signal="tag">
+          <input type="file" accept=".csv" onchange="handleFile(event, 'tag')" />
+          <div>
+            <div class="dz-title"><span class="sig-dot" style="background:var(--sig-tag)"></span>TAG SCORES</div>
+            <div class="dz-schema">entity_id, tag_name, tag_type,<br>mapping_weight</div>
+          </div>
+          <div class="dz-status">· Drop file (optional)</div>
+        </label>
+
+        <!-- TIER WEIGHTS — PRIMARY TAG SIGNAL SOURCE -->
+        <label class="drop-zone" id="dz-tier" data-signal="tier">
+          <input type="file" accept=".csv" onchange="handleFile(event, 'tier')" />
+          <div>
+            <div class="dz-title"><span class="sig-dot" style="background:var(--sig-tag)"></span>TIER WEIGHTS</div>
+            <div class="dz-schema">Tier, Source, Attribute, Weight<br>Your curated proxy attribute CSV</div>
+          </div>
+          <div class="dz-status">· Drop file to activate tag signal</div>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 2 — LOCATION -->
+  <div class="section">
+    <div class="section-head">
+      <div class="section-title">② User Location (optional)</div>
+      <div class="section-meta" id="loc-meta">NOT SET</div>
+    </div>
+    <div class="section-body">
+      <div class="loc-row">
+        <input type="text" id="loc-input" class="loc-input" placeholder="Connaught Place, New Delhi  |  or paste coordinates: 28.6139, 77.2090" />
+        <button class="btn" onclick="geocodeLocation()" id="geocode-btn">Geocode</button>
+        <button class="btn ghost" onclick="clearLocation()">Clear</button>
+      </div>
+      <div class="loc-result" id="loc-result"></div>
+      <div id="rest-geocode-row" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);display:none">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <div style="font-size:11px;color:var(--text-3);text-transform:uppercase;letter-spacing:0.06em">Restaurant Coordinates</div>
+          <button class="btn" onclick="geocodeRestaurants()" id="rest-geocode-btn">Auto-geocode Restaurants</button>
+          <button class="btn ghost" onclick="clearRestaurantCoords()" id="rest-clear-btn">Clear Coords</button>
+          <div style="font-size:11px;color:var(--text-3);font-family:var(--mono)" id="rest-coords-status">0 / 0 geocoded</div>
+        </div>
+        <div id="rest-progress-wrap" style="margin-top:10px;display:none">
+          <div style="height:3px;background:var(--panel-2);border-radius:2px;overflow:hidden">
+            <div id="rest-progress-bar" style="height:100%;width:0%;background:var(--accent);transition:width 0.3s"></div>
+          </div>
+          <div id="rest-progress-text" style="font-size:10px;color:var(--text-3);font-family:var(--mono);margin-top:4px">—</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 3 — RUN -->
+  <div class="section">
+    <div class="section-head">
+      <div class="section-title">③ Analyze & Rank</div>
+      <div class="section-meta" id="analyze-meta">—</div>
+    </div>
+    <div class="section-body">
+      <button class="btn primary" id="analyze-btn" onclick="runAnalysis()" disabled style="width: 100%; justify-content: center; padding: 10px;">
+        Analyze & Compute Composite Ranking →
+      </button>
+    </div>
+  </div>
+
+  <!-- STEP 4 — DIAGNOSTICS -->
+  <div class="section" id="diag-section" style="display:none">
+    <div class="section-head">
+      <div class="section-title">④ Signal Diagnostics</div>
+      <div class="section-meta">AUTO-COMPUTED QUALITY METRICS</div>
+    </div>
+    <div class="section-body">
+      <div class="diag-grid" id="diag-grid"></div>
+    </div>
+  </div>
+
+  <!-- STEP 5 — MAIN -->
+  <div class="main-grid" id="main-grid" style="display:none">
+    <!-- LEFT SIDEBAR -->
+    <div>
+      <!-- WEIGHTS -->
+      <div class="section">
+        <div class="section-head">
+          <div class="section-title">Signal Weights</div>
+        </div>
+        <div class="section-body">
+          <div class="weight-toggle">
+            <button id="wt-auto" class="active" onclick="setWeightMode('auto')">AUTO</button>
+            <button id="wt-manual" onclick="setWeightMode('manual')">MANUAL</button>
+          </div>
+
+          <div class="weight-row" data-signal="image">
+            <div class="weight-label">
+              <div class="weight-name"><span class="sig-dot" style="width:6px;height:6px;border-radius:50%;background:var(--sig-image)"></span>Image</div>
+              <div class="weight-val auto-lock" data-val="image">0%</div>
+            </div>
+            <input type="range" min="0" max="100" value="0" data-slider="image" oninput="onSliderChange('image')" disabled />
+          </div>
+
+          <div class="weight-row" data-signal="review">
+            <div class="weight-label">
+              <div class="weight-name"><span class="sig-dot" style="width:6px;height:6px;border-radius:50%;background:var(--sig-review)"></span>Review</div>
+              <div class="weight-val auto-lock" data-val="review">0%</div>
+            </div>
+            <input type="range" min="0" max="100" value="0" data-slider="review" oninput="onSliderChange('review')" disabled />
+          </div>
+
+          <div class="weight-row" data-signal="tag">
+            <div class="weight-label">
+              <div class="weight-name"><span class="sig-dot" style="width:6px;height:6px;border-radius:50%;background:var(--sig-tag)"></span>Tag</div>
+              <div class="weight-val auto-lock" data-val="tag">0%</div>
+            </div>
+            <input type="range" min="0" max="100" value="0" data-slider="tag" oninput="onSliderChange('tag')" disabled />
+          </div>
+
+          <div class="weight-stack-bar" id="weight-stack">
+            <div style="background:var(--sig-image);width:0%"></div>
+            <div style="background:var(--sig-review);width:0%"></div>
+            <div style="background:var(--sig-tag);width:0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUMMARY -->
+      <div class="section">
+        <div class="section-head">
+          <div class="section-title">Summary</div>
+        </div>
+        <div class="section-body">
+          <div class="hyper-row">
+            <div class="hyper-label" style="color:var(--text-3)">Top scorer</div>
+            <div class="hyper-val" id="top-scorer" style="color:var(--ok);min-width:auto;text-align:right">—</div>
+          </div>
+          <div class="hyper-row">
+            <div class="hyper-label" style="color:var(--text-3)">Median score</div>
+            <div class="hyper-val" id="median-score">—</div>
+          </div>
+          <div class="hyper-row">
+            <div class="hyper-label" style="color:var(--text-3)">Candidates</div>
+            <div class="hyper-val" id="candidate-count">—</div>
+          </div>
+          <div class="hyper-row">
+            <div class="hyper-label" style="color:var(--text-3)">Active signals</div>
+            <div class="hyper-val" id="active-signals">—</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: RANKED TABLE -->
+    <div class="section">
+      <div class="section-head">
+        <div class="section-title">Ranked Candidates</div>
+        <div class="section-meta" id="table-meta">—</div>
+      </div>
+      <div class="table-wrap">
+        <table id="rank-table">
+          <thead>
+            <tr>
+              <th style="width:22px"></th>
+              <th class="center">Rank</th>
+              <th>Restaurant</th>
+              <th class="num" style="color:var(--sig-image)">IMG</th>
+              <th class="num" style="color:var(--sig-review)">REV</th>
+              <th class="num" style="color:var(--sig-tag)">TAG</th>
+              <th class="num">Affinity Score</th>
+            </tr>
+          </thead>
+          <tbody id="rank-body">
+            <tr><td colspan="7">
+              <div class="empty-state">
+                <div class="big">Upload files and click Analyze to begin</div>
+                <div class="small">Ranking will populate here once the pipeline runs</div>
+              </div>
+            </td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script>
+/* =======================================================================
+   STATE
+   ======================================================================= */
+const state = {
+  files: {
+    image: null,     // [{res_id, name, cosine_score, photo_quality, image_count}]
+    review: null,    // [{res_id, romantic_score, review_count?}]
+    tag: null,       // [{res_id, tag_type, tag_name, mapping_weight}]
+    tier: null       // optional override of TIER_MAP
+  },
+  location: null,    // {address, lat, lng, city, country}
+  restaurantCoords: {},  // { res_id: {lat, lng, source} } — populated via geocoding or upload
+  aggregated: null,  // [{res_id, name, img_score, img_conf, ..., composite}]
+  weights: {
+    mode: 'auto',
+    auto: { image: 0, review: 0, tag: 0 },
+    manual: { image: 35, review: 35, tag: 30 }
+  },
+  quality: {
+    image: { coverage: 0, meanConf: 0, std: 0, present: false },
+    review: { coverage: 0, meanConf: 0, std: 0, present: false },
+    tag: { coverage: 0, meanConf: 0, std: 0, present: false }
+  },
+  hyper: { decay: 5 },
+  activeContext: 'romantic',
+  expanded: null
+};
+
+/* =======================================================================
+   CONTEXT PROFILES — each context has its own tier map + cross-penalties
+   ======================================================================= */
+/* =======================================================================
+   CONTEXT PROFILES — labels only. Tier maps come ENTIRELY from uploaded CSV.
+   No hardcoded defaults. Upload your curated proxy attribute CSV.
+   ======================================================================= */
+const CONTEXT_PROFILES = {
+  romantic:  { label: 'Romantic / Date Night',    desc: 'Upload Romantic proxy attribute CSV as Tier Weights', tierMap: {} },
+  family:    { label: 'Family Dining',            desc: 'Upload Family proxy attribute CSV as Tier Weights', tierMap: {} },
+  friends:   { label: 'Friends Hangout',          desc: 'Upload Friends proxy attribute CSV as Tier Weights', tierMap: {} },
+  birthday:  { label: 'Birthday / Celebration',   desc: 'Upload Birthday proxy attribute CSV as Tier Weights', tierMap: {} },
+  business:  { label: 'Business Meal',            desc: 'Upload Business proxy attribute CSV as Tier Weights', tierMap: {} },
+  solo:      { label: 'Solo Dining',              desc: 'Upload Solo proxy attribute CSV as Tier Weights', tierMap: {} },
+  custom:    { label: 'Custom',                   desc: 'Upload any curated proxy attribute CSV as Tier Weights', tierMap: {} }
+};
+
+/* Bridge map: proxy Source|Attribute → actual tag_type|tag_name in data */
+const PROXY_BRIDGE = {
+  'ambience|candlelight': 'Lighting and atmosphere|Offers candle lit setting',
+  'ambience|romantic': 'Vibe and experience type|Romantic',
+  'ambience|private_dining': 'Seating|Private dining',
+  'entity_type|fine_dining': 'Establishment type|Fine dining restaurant',
+  'entity_type|casual_dining': 'Establishment type|Casual dining restaurant',
+  'entity_type|bar': 'Establishment type|Bar',
+  'entity_type|pub': 'Establishment type|Bar',
+  'entity_type|brewery': 'Establishment type|Brewery',
+  'entity_type|microbrewery': 'Establishment type|Brewery',
+  'entity_type|cafe': 'Establishment type|Cafe',
+  'entity_type|bakery': 'Establishment type|Bakery',
+  'entity_type|nightclub': 'Establishment type|Nightclub',
+  'entity_type|dessert_parlour': 'Establishment type|Dessert parlour',
+  'entity_type|lounge': 'Seating|Lounge',
+  'entity_type|sports_bar': 'Leisure and interactive entertainment|Live sports screening',
+  'entity_type|buffet': 'Service structure|Buffet',
+  'ambience|rooftop': 'Seating|Rooftop',
+  'ambience|outdoor_seating': 'Seating|Outdoor',
+  'ambience|garden': 'Seating|Garden seating',
+  'ambience|cozy': 'Vibe and experience type|Cozy',
+  'ambience|kid_friendly': 'Inclusivity features|Kid-friendly',
+  'ambience|pet_friendly': 'Inclusivity features|Pet-friendly',
+  'ambience|wheelchair_accessible': 'Mobility and accessibility features|Wheelchair access',
+  'ambience|live_music': 'Leisure and interactive entertainment|Live music',
+  'ambience|dj': 'Leisure and interactive entertainment|DJ',
+  'ambience|dance_floor': 'Leisure and interactive entertainment|Dance floor',
+  'ambience|karaoke': 'Leisure and interactive entertainment|Karaoke',
+  'ambience|hookah': 'Leisure and interactive entertainment|Hookah',
+  'ambience|sports_screening': 'Leisure and interactive entertainment|Live sports screening',
+  'ambience|board_games': 'Games|Board games',
+  'ambience|vibrant': 'Vibe and experience type|Party vibe',
+  'ambience|chill': 'Vibe and experience type|Less noisy',
+  'ambience|modern': 'Decor and visual style|Modern and contemporary',
+  'ambience|instagrammable': 'Decor and visual style|Aesthetic',
+  'ambience|co_working': 'Vibe and experience type|Work friendly',
+  'ambience|smoking_zone': 'Inclusivity features|Smoking area',
+  'ambience|poolside': 'Seating|Poolside',
+  'boolean|alcohol_served': 'Alcohol availability|Serves alcohol',
+  'boolean|reservation_available': 'Entry restrictions|Reservation required',
+  'boolean|valet_parking': 'Parking|Valet parking',
+  'metadata|baby_high_chair_available': 'Seating|Baby high chair',
+  'metadata|kids_play_area': 'Inclusivity features|Kid-friendly',
+  'metadata|baby_stroller_friendly': 'Mobility and accessibility features|Baby-stroller friendly',
+  'metadata|wifi_available': 'Technology features|Wi-Fi available',
+  'metadata|large_seating_capacity': 'Seating|Large group',
+  'metadata|bar_seating': 'Seating|Bar seating',
+  'alcoholic_beverage|wine': 'Dish groups|Wine',
+  'alcoholic_beverage|champagne': 'Dish groups|Champagne',
+  'alcoholic_beverage|cocktail': 'Dish groups|Cocktails',
+  'alcoholic_beverage|beer': 'Dish groups|Beer',
+  'alcoholic_beverage|craft_beer': 'Dish groups|Craft Beer',
+  'alcoholic_beverage|whisky': 'Dish groups|Whiskey',
+  'alcoholic_beverage|rum': 'Dish groups|Rum',
+  'alcoholic_beverage|vodka': 'Dish groups|Vodka',
+  'alcoholic_beverage|tequila': 'Dish groups|Tequila',
+  'alcoholic_beverage|gin': 'Dish groups|Gin',
+  'dietary|vegetarian': 'Diet type|Vegetarian',
+  'dietary|vegan': 'Diet type|Vegan',
+  'dietary|gluten_free': 'Ingredient exclusion|Gluten-free',
+  'meal_type|brunch': 'Meal-time anchors|Brunch',
+  'meal_type|breakfast': 'Meal-time anchors|Breakfast',
+  'meal_type|late_night': 'Meal-time anchors|Dinner',
+};
+
+function getActiveTierMap() {
+  // Tier weights come ENTIRELY from the uploaded Tier Weights CSV.
+  // No hardcoded fallbacks. If no CSV uploaded, tag signal is inactive.
+  if (!state.files.tier || Object.keys(state.files.tier).length === 0) {
+    console.warn('[GC Scorer] No tier weights loaded — tag signal will be inactive. Upload a Tier Weights CSV.');
+    return {};
+  }
+  console.log('[GC Scorer] Active tier map:', Object.keys(state.files.tier).length, 'entries', state.files.tier);
+  return state.files.tier;
+}
+
+function getActiveProfile() {
+  return CONTEXT_PROFILES[state.activeContext || 'romantic'];
+}
+
+/* =======================================================================
+   CSV / JSON PARSING
+   ======================================================================= */
+function parseCSV(text) {
+  const lines = text.split(/\r?\n/).filter(l => l.length > 0);
+  if (lines.length === 0) return [];
+  const headers = splitCSVLine(lines[0]);
+  const rows = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cells = splitCSVLine(lines[i]);
+    if (cells.length === 0 || cells.every(c => !c)) continue;
+    const row = {};
+    headers.forEach((h, idx) => { row[h.trim()] = (cells[idx] || '').trim(); });
+    rows.push(row);
+  }
+  return rows;
+}
+
+function splitCSVLine(line) {
+  const result = [];
+  let cur = '';
+  let inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') {
+      if (inQ && line[i+1] === '"') { cur += '"'; i++; }
+      else { inQ = !inQ; }
+    } else if (c === ',' && !inQ) {
+      result.push(cur); cur = '';
+    } else {
+      cur += c;
+    }
+  }
+  result.push(cur);
+  return result;
+}
+
+function findCol(row, candidates) {
+  const keys = Object.keys(row);
+  const lowered = keys.map(k => k.toLowerCase().replace(/[\s_-]+/g, ''));
+  for (const cand of candidates) {
+    const c = cand.toLowerCase().replace(/[\s_-]+/g, '');
+    const idx = lowered.indexOf(c);
+    if (idx !== -1) return keys[idx];
+  }
+  return null;
+}
+
+/* =======================================================================
+   FILE HANDLING
+   ======================================================================= */
+async function handleFile(evt, signal) {
+  const file = evt.target.files[0];
+  if (!file) return;
+  const zone = document.getElementById('dz-' + signal);
+  zone.classList.remove('loaded', 'error');
+  const status = zone.querySelector('.dz-status');
+  status.textContent = '· Parsing...';
+
+  try {
+    const text = await file.text();
+    let data;
+    // Auto-detect JSON vs CSV
+    if (file.name.endsWith('.json') || text.trim().startsWith('{') || text.trim().startsWith('[')) {
+      const parsed = JSON.parse(text);
+      data = processJSON(parsed, signal);
+    } else {
+      const rows = parseCSV(text);
+      data = processCSV(rows, signal);
+    }
+
+    if (!data || (Array.isArray(data) && data.length === 0)) {
+      throw new Error('No rows parsed — check file format');
+    }
+
+    state.files[signal] = data;
+    zone.classList.add('loaded');
+    status.textContent = `· ✓ ${Array.isArray(data) ? data.length : Object.keys(data).length} rows`;
+    addClearBtn(zone, signal);
+    updateIngestionMeta();
+    toast(`${signal.toUpperCase()} loaded: ${file.name}`, 'ok');
+  } catch (err) {
+    zone.classList.add('error');
+    status.textContent = `· ✗ ${err.message.substring(0, 40)}`;
+    state.files[signal] = null;
+    toast(`Failed to parse ${signal}: ${err.message}`, 'err');
+    console.error(err);
+  }
+}
+
+function processJSON(parsed, signal) {
+  throw new Error('JSON not supported for ' + signal + ' — use CSV');
+}
+
+function processCSV(rows, signal) {
+  if (rows.length === 0) return [];
+  const sample = rows[0];
+
+  if (signal === 'image') {
+    const idCol = findCol(sample, ['res', 'res_id', 'restaurant_id', 'entity_id']);
+    const nameCol = findCol(sample, ['name', 'restaurant_name']);
+    const cosCol = findCol(sample, ['cosine_score', 'cosine', 'similarity', 'score']);
+    const qCol = findCol(sample, ['photo_quality_score', 'photo_quality', 'quality']);
+    const countCol = findCol(sample, ['image_count', 'photo_count', 'count']);
+    if (!idCol || !cosCol) throw new Error('Image file needs id and cosine_score columns');
+    return rows.map(r => ({
+      res_id: String(r[idCol]),
+      name: nameCol ? r[nameCol] : '',
+      cosine_score: parseFloat(r[cosCol]) || 0,
+      photo_quality: qCol ? (parseFloat(r[qCol]) || 50) : 50,
+      image_count: countCol ? (parseInt(r[countCol]) || 1) : 1
+    }));
+  }
+
+  if (signal === 'review') {
+    const idCol = findCol(sample, ['res_id', 'restaurant_id', 'entity_id', 'id', 'res id']);
+    const nameCol = findCol(sample, ['res_name', 'name', 'restaurant_name']);
+    const scoreCol = findCol(sample, ['romantic_score', 'romantic score', 'score', 'rating', 'label_score']);
+    const countCol = findCol(sample, ['reviews_used', 'reviews used', 'review_count', 'review count', 'count', 'num_reviews']);
+    const confCol = findCol(sample, ['confidence']);
+    const verdictCol = findCol(sample, ['verdict']);
+    const subScoresCol = findCol(sample, ['sub_scores', 'sub scores', 'subscores']);
+    const posCol = findCol(sample, ['positive_signals', 'positive signals', 'positive']);
+    const negCol = findCol(sample, ['negative_signals', 'negative signals', 'negative']);
+    const quotesCol = findCol(sample, ['supporting_quotes', 'supporting quotes', 'quotes']);
+    const reasonCol = findCol(sample, ['reasoning', 'reason']);
+    if (!idCol || !scoreCol) throw new Error('Review file needs id and romantic_score columns');
+    return rows.map(r => ({
+      res_id: String(r[idCol]),
+      name: nameCol ? r[nameCol] : '',
+      romantic_score: parseFloat(r[scoreCol]) || 0,
+      review_count: countCol ? (parseInt(r[countCol]) || 1) : 1,
+      file_confidence: confCol ? (parseFloat(r[confCol]) || 0) : null,
+      verdict: verdictCol ? r[verdictCol] : '',
+      sub_scores: subScoresCol ? r[subScoresCol] : '',
+      positive_signals: posCol ? r[posCol] : '',
+      negative_signals: negCol ? r[negCol] : '',
+      quotes: quotesCol ? r[quotesCol] : '',
+      reasoning: reasonCol ? r[reasonCol] : ''
+    })).filter(r => {
+      // Only keep rows with valid numeric restaurant IDs — filter out garbage from multi-line cells
+      const id = r.res_id.replace(/[#\s]/g, '');
+      return id && /^\d+$/.test(id) && id.length >= 4;
+    }).map(r => ({ ...r, res_id: r.res_id.replace(/[#\s]/g, '') }));
+  }
+
+  if (signal === 'tag') {
+    const idCol = findCol(sample, ['entity_id', 'res_id', 'restaurant_id']);
+    const typeCol = findCol(sample, ['tag_type', 'type', 'category']);
+    const typeIdCol = findCol(sample, ['tag_type_id', 'type_id']);
+    const nameCol = findCol(sample, ['tag_name', 'tag', 'name']);
+    const wtCol = findCol(sample, ['mapping_weight', 'weight', 'score']);
+    if (!idCol || !nameCol) throw new Error('Tag file needs entity_id and tag_name columns');
+
+    // tag_type_id → tag_type name mapping (from platform schema)
+    const TAG_TYPE_ID_MAP = {
+      1: 'Establishment type', 2: 'Cuisine', 9: 'Vibe and experience type',
+      10: 'Thematic concept', 11: 'Decor and visual style',
+      12: 'Lighting and atmosphere', 16: 'Seating', 17: 'View',
+      24: 'Popularity signals', 27: 'Mobility and accessibility features',
+      28: 'Inclusivity features', 29: 'Technology features', 30: 'Parking',
+      31: 'Leisure and interactive entertainment', 32: 'Occasion suitability',
+      33: 'Group context suitability', 37: 'Menu format',
+      39: 'Religious and ethical practices', 40: 'Culinary preparation technique',
+      43: 'Dress code', 44: 'Entry restrictions', 46: 'Service structure',
+      47: 'Meal-time anchors', 48: 'Alcohol availability',
+      49: 'Time-based menu', 50: 'Diet type', 52: 'Dish groups', 53: 'Dishes',
+      54: 'Nutrient inclusion', 56: 'Ingredient exclusion',
+      61: 'District Dining Carnival'
+    };
+
+    // Detect format: text tag_type or numeric tag_type_id
+    const useTypeId = !typeCol && typeIdCol;
+    if (useTypeId) {
+      console.log('[Tag Parser] Detected tag_type_id format (numeric). Using ID→name mapping.');
+    }
+
+    return rows.map(r => {
+      let tagType = '';
+      if (typeCol) {
+        tagType = r[typeCol] || '';
+      } else if (typeIdCol) {
+        const tid = parseInt(r[typeIdCol]);
+        tagType = TAG_TYPE_ID_MAP[tid] || `type_${tid}`;
+      }
+      return {
+        res_id: String(r[idCol]),
+        tag_type: tagType,
+        tag_name: nameCol ? r[nameCol] : '',
+        mapping_weight: wtCol ? r[wtCol] : '1'
+      };
+    }).filter(r => r.res_id && r.tag_name);
+  }
+
+  if (signal === 'tier') {
+    const tierCol = findCol(sample, ['tier']);
+    const srcCol = findCol(sample, ['source']);
+    const attrCol = findCol(sample, ['attribute']);
+    const wtCol = findCol(sample, ['weight']);
+    const dispCol = findCol(sample, ['display name', 'display_name', 'displayname']);
+    if (!wtCol) throw new Error('Tier file needs a Weight column');
+    if (!attrCol && !srcCol) throw new Error('Tier file needs Source or Attribute columns');
+    const effectiveAttrCol = attrCol || srcCol;
+
+    console.log('[Tier Parser] Columns found:', { tierCol, srcCol, attrCol, wtCol, dispCol });
+    console.log('[Tier Parser] Sample row:', rows[0]);
+
+    const map = {};
+    let bridged = 0, raw = 0, skipped = 0;
+    rows.forEach((r, idx) => {
+      // Skip summary/empty rows
+      const tierVal = tierCol ? (r[tierCol] || '').trim() : '';
+      if (tierVal.toUpperCase() === 'SUMMARY' || tierVal === '') { skipped++; return; }
+      // Skip if tier doesn't start with T (T1, T2, etc.) — catches garbage rows
+      if (tierCol && !tierVal.match(/^T\d/i)) { skipped++; return; }
+
+      const attrVal = (r[effectiveAttrCol] || '').trim();
+      if (!attrVal) { skipped++; return; }
+
+      const w = parseFloat(r[wtCol]);
+      if (isNaN(w)) { skipped++; return; }
+
+      const srcVal = srcCol ? (r[srcCol] || '').trim() : '';
+      const rawKey = srcCol && attrCol ? `${srcVal}|${attrVal}` : attrVal;
+
+      // Try bridge translation (proxy Source|Attribute → data tag_type|tag_name)
+      const bridgeKey = rawKey.toLowerCase().replace(/[\s]+/g, '_').replace(/\r/g, '');
+      if (PROXY_BRIDGE[bridgeKey]) {
+        map[PROXY_BRIDGE[bridgeKey]] = w;
+        bridged++;
+      } else {
+        // Keep raw — may already be in tag_type|tag_name format
+        map[rawKey] = w;
+        raw++;
+      }
+    });
+    console.log(`[Tier Parser] Result: ${bridged} bridged, ${raw} raw, ${skipped} skipped. Total map entries: ${Object.keys(map).length}`);
+    console.log('[Tier Parser] Map keys:', Object.keys(map));
+
+    if (Object.keys(map).length === 0) {
+      throw new Error(`No valid tier entries found. Check CSV format: needs Tier, Source, Attribute, Weight columns. Found ${rows.length} rows but all were skipped.`);
+    }
+    return map;
+  }
+}
+
+function addClearBtn(zone, signal) {
+  let btn = zone.querySelector('.dz-clear');
+  if (btn) btn.remove();
+  btn = document.createElement('div');
+  btn.className = 'dz-clear';
+  btn.textContent = 'clear';
+  btn.onclick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    state.files[signal] = null;
+    zone.classList.remove('loaded', 'error');
+    zone.querySelector('.dz-status').textContent = signal === 'review' ? '· Drop file (optional)' : (signal === 'tier' ? '· Drop file to activate tag signal' : '· Drop file (optional)');
+    btn.remove();
+    zone.querySelector('input[type="file"]').value = '';
+    updateIngestionMeta();
+  };
+  zone.appendChild(btn);
+}
+
+function onContextChange() {
+  const ctx = document.getElementById('context-select').value;
+  state.activeContext = ctx;
+  const profile = CONTEXT_PROFILES[ctx];
+  document.getElementById('context-meta').textContent = ctx.toUpperCase();
+
+  const tierMap = getActiveTierMap();
+  const tierCount = Object.keys(tierMap).length;
+
+  if (tierCount === 0) {
+    document.getElementById('context-desc').textContent = '⚠ No Tier Weights CSV uploaded — tag signal will be inactive. ' + profile.desc;
+    document.getElementById('context-tags').innerHTML = '<span style="color:var(--warn);font-size:11px;font-family:var(--mono)">Upload a Tier Weights CSV to activate the tag signal</span>';
+  } else {
+    const positives = Object.entries(tierMap).filter(([,v]) => v > 0).sort((a,b) => b[1] - a[1]).slice(0, 8);
+    const negatives = Object.entries(tierMap).filter(([,v]) => v < 0).sort((a,b) => a[1] - b[1]).slice(0, 4);
+    document.getElementById('context-desc').textContent = `✓ ${tierCount} tier weights loaded from CSV (${positives.length + negatives.length} shown below)`;
+    const chips = [
+      ...positives.map(([k,v]) => `<span class="chip pos" style="font-size:10px">${k.split('|')[1] || k} <span class="contrib pos">+${v.toFixed(1)}</span></span>`),
+      ...negatives.map(([k,v]) => `<span class="chip neg" style="font-size:10px">${k.split('|')[1] || k} <span class="contrib neg">${v.toFixed(1)}</span></span>`)
+    ];
+    document.getElementById('context-tags').innerHTML = chips.join('');
+  }
+
+  if (state.aggregated) runAnalysis();
+}
+
+// Initialize context tags on load
+document.addEventListener('DOMContentLoaded', () => { onContextChange(); });
+
+function updateIngestionMeta() {
+  // Need at least one of Image, Review, or Tag
+  const signals = ['image', 'review', 'tag'];
+  const loaded = signals.filter(k => state.files[k] !== null).length;
+  const tierLoaded = state.files.tier !== null;
+  document.getElementById('ingestion-meta').textContent = `${loaded} signal${loaded === 1 ? '' : 's'} loaded${tierLoaded ? ' · tier weights active' : ' · no tier weights'}`;
+  const canAnalyze = loaded >= 1;
+  document.getElementById('analyze-btn').disabled = !canAnalyze;
+  const pipelineStatus = document.getElementById('pipeline-status');
+  if (canAnalyze) {
+    pipelineStatus.innerHTML = '<span class="dot"></span>READY TO ANALYZE';
+  } else {
+    pipelineStatus.innerHTML = '<span class="dot"></span>AWAITING DATA';
+    pipelineStatus.classList.remove('active');
+  }
+  // Refresh context display (tier source may have changed)
+  onContextChange();
+}
+
+/* =======================================================================
+   DRAG & DROP
+   ======================================================================= */
+document.querySelectorAll('.drop-zone').forEach(zone => {
+  zone.addEventListener('dragover', e => {
+    e.preventDefault();
+    zone.classList.add('dragover');
+  });
+  zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+  zone.addEventListener('drop', async e => {
+    e.preventDefault();
+    zone.classList.remove('dragover');
+    const file = e.dataTransfer.files[0];
+    if (!file) return;
+    const signal = zone.dataset.signal;
+    const fakeEvt = { target: { files: [file] } };
+    await handleFile(fakeEvt, signal);
+  });
+});
+
+/* =======================================================================
+   GEOCODING (OpenStreetMap Nominatim)
+   ======================================================================= */
+async function geocodeLocation() {
+  const input = document.getElementById('loc-input');
+  const addr = input.value.trim();
+  if (!addr) return;
+  const result = document.getElementById('loc-result');
+  result.innerHTML = '<span>Geocoding...</span>';
+
+  // Manual coords: "28.6139, 77.2090" or "lat: 28.6, lng: 77.2"
+  const coordMatch = addr.match(/^[^\d-]*(-?\d+\.?\d*)[^\d-]+(-?\d+\.?\d*)[^\d]*$/);
+  if (coordMatch) {
+    const lat = parseFloat(coordMatch[1]);
+    const lng = parseFloat(coordMatch[2]);
+    if (!isNaN(lat) && !isNaN(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+      state.location = { address: `${lat}, ${lng} (manual)`, lat, lng, city: '', country: '' };
+      result.innerHTML = `<span class="ok">✓ Manual coords accepted</span><span>lat ${lat.toFixed(5)}, lng ${lng.toFixed(5)}</span>`;
+      document.getElementById('loc-meta').textContent = 'LAT/LNG SET';
+      showRestaurantGeocodeRow();
+      toast('Coordinates set manually', 'ok');
+      if (state.aggregated) runAnalysis();
+      return;
+    }
+  }
+
+  // Try Nominatim first (no custom headers → no CORS preflight)
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(addr)}&format=json&limit=1&accept-language=en&addressdetails=1`;
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error('Nominatim returned ' + resp.status);
+    const arr = await resp.json();
+    if (!arr || arr.length === 0) throw new Error('Location not found');
+    const r = arr[0];
+    const addr_parts = r.address || {};
+    const city = addr_parts.city || addr_parts.town || addr_parts.state_district || addr_parts.state || '';
+    const country = addr_parts.country || '';
+    state.location = { address: r.display_name, lat: parseFloat(r.lat), lng: parseFloat(r.lon), city, country };
+    result.innerHTML = `<span class="ok">✓ ${r.display_name.substring(0, 80)}${r.display_name.length > 80 ? '...' : ''}</span><span>lat ${parseFloat(r.lat).toFixed(5)}, lng ${parseFloat(r.lon).toFixed(5)}</span>`;
+    document.getElementById('loc-meta').textContent = 'LAT/LNG SET';
+    showRestaurantGeocodeRow();
+    toast('Location set: ' + addr, 'ok');
+    if (state.aggregated) runAnalysis();
+    return;
+  } catch (err) {
+    console.warn('Nominatim failed:', err);
+  }
+
+  // Fallback: Photon geocoder (also OSM-based, more permissive CORS)
+  try {
+    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(addr)}&limit=1`;
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error('Photon returned ' + resp.status);
+    const data = await resp.json();
+    if (!data.features || data.features.length === 0) throw new Error('Location not found');
+    const feat = data.features[0];
+    const [lng, lat] = feat.geometry.coordinates;
+    const label = [feat.properties.name, feat.properties.city, feat.properties.state, feat.properties.country].filter(Boolean).join(', ');
+    state.location = { address: label || addr, lat, lng, city: feat.properties.city || '', country: feat.properties.country || '' };
+    result.innerHTML = `<span class="ok">✓ ${label}</span><span>lat ${lat.toFixed(5)}, lng ${lng.toFixed(5)}</span>`;
+    document.getElementById('loc-meta').textContent = 'LAT/LNG SET';
+    showRestaurantGeocodeRow();
+    toast('Location set (fallback)', 'ok');
+    if (state.aggregated) runAnalysis();
+    return;
+  } catch (err) {
+    console.error('Photon also failed:', err);
+    result.innerHTML = `<span class="err">✗ Geocoding services unreachable — try entering coordinates directly</span><span>Format: <code>28.6139, 77.2090</code></span>`;
+    toast('Geocode failed — paste lat,lng directly', 'err');
+  }
+}
+
+function showRestaurantGeocodeRow() {
+  document.getElementById('rest-geocode-row').style.display = 'block';
+  updateRestaurantCoordsStatus();
+}
+
+function updateRestaurantCoordsStatus() {
+  // Count unique res_ids across all uploaded signal files
+  const allIds = new Set();
+  if (state.files.image) state.files.image.forEach(r => allIds.add(r.res_id));
+  if (state.files.review) state.files.review.forEach(r => allIds.add(r.res_id));
+  if (state.files.tag) state.files.tag.forEach(r => allIds.add(r.res_id));
+  const total = allIds.size;
+  const geocoded = Object.keys(state.restaurantCoords).length;
+  document.getElementById('rest-coords-status').textContent = `${geocoded} / ${total} geocoded`;
+  document.getElementById('rest-geocode-btn').disabled = total === 0;
+}
+
+async function geocodeRestaurants() {
+  // Collect unique res_ids from uploaded signal files
+  const allIds = new Set();
+  if (state.files.image) state.files.image.forEach(r => allIds.add(r.res_id));
+  if (state.files.review) state.files.review.forEach(r => allIds.add(r.res_id));
+  if (state.files.tag) state.files.tag.forEach(r => allIds.add(r.res_id));
+
+  if (allIds.size === 0) {
+    toast('Upload at least one signal file first', 'err');
+    return;
+  }
+  if (!state.location) {
+    toast('Set user location first — it provides city context', 'err');
+    return;
+  }
+  const btn = document.getElementById('rest-geocode-btn');
+  btn.disabled = true;
+  btn.textContent = 'Geocoding...';
+  document.getElementById('rest-progress-wrap').style.display = 'block';
+
+  const candidates = [...allIds].map(id => ({ res_id: id }));
+  const cityContext = [state.location.city, state.location.country].filter(Boolean).join(', ');
+
+  // Name lookup from image file (primary source of names)
+  const nameLookup = new Map();
+  if (state.files.image) {
+    for (const row of state.files.image) {
+      if (row.name && row.name.trim() && !nameLookup.has(row.res_id)) nameLookup.set(row.res_id, row.name.trim());
+    }
+  }
+
+  let done = 0, success = 0, failed = 0;
+  const total = candidates.length;
+
+  for (const cand of candidates) {
+    // Skip already cached
+    if (state.restaurantCoords[cand.res_id]) { done++; success++; continue; }
+
+    const name = nameLookup.get(cand.res_id) || `#${cand.res_id}`;
+    if (name.startsWith('#')) { done++; failed++; continue; }  // no name → can't geocode
+
+    const query = `${name}, ${cityContext}`;
+    let found = false;
+
+    // Try Photon first (faster, no rate limit)
+    try {
+      const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=1`;
+      const resp = await fetch(url);
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data.features && data.features.length > 0) {
+          const [lng, lat] = data.features[0].geometry.coordinates;
+          // Sanity check: must be within reasonable distance of user (200 km)
+          const dist = haversineKm(state.location.lat, state.location.lng, lat, lng);
+          if (dist < 200) {
+            state.restaurantCoords[cand.res_id] = { lat, lng, source: 'photon', distance: dist };
+            found = true;
+            success++;
+          }
+        }
+      }
+    } catch (e) { /* fall through to nominatim */ }
+
+    // Fallback to Nominatim if Photon failed
+    if (!found) {
+      try {
+        const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1`;
+        const resp = await fetch(url);
+        if (resp.ok) {
+          const arr = await resp.json();
+          if (arr && arr.length > 0) {
+            const lat = parseFloat(arr[0].lat);
+            const lng = parseFloat(arr[0].lon);
+            const dist = haversineKm(state.location.lat, state.location.lng, lat, lng);
+            if (dist < 200) {
+              state.restaurantCoords[cand.res_id] = { lat, lng, source: 'nominatim', distance: dist };
+              found = true;
+              success++;
+            }
+          }
+        }
+        // Nominatim rate limit: 1 req/sec
+        await new Promise(r => setTimeout(r, 1100));
+      } catch (e) { /* skip */ }
+    }
+
+    if (!found) failed++;
+    done++;
+
+    const pct = (done / total) * 100;
+    document.getElementById('rest-progress-bar').style.width = pct + '%';
+    document.getElementById('rest-progress-text').textContent = `${done}/${total} — ${success} found, ${failed} missed — ${name.substring(0, 40)}`;
+    updateRestaurantCoordsStatus();
+  }
+
+  btn.disabled = false;
+  btn.textContent = 'Auto-geocode Restaurants';
+  document.getElementById('rest-progress-text').textContent = `Done — ${success} restaurants have coordinates`;
+  toast(`Geocoded ${success}/${total} restaurants`, success > 0 ? 'ok' : 'err');
+  if (state.aggregated) runAnalysis();
+}
+
+function clearRestaurantCoords() {
+  state.restaurantCoords = {};
+  updateRestaurantCoordsStatus();
+  document.getElementById('rest-progress-wrap').style.display = 'none';
+  if (state.aggregated) runAnalysis();
+}
+
+function clearLocation() {
+  state.location = null;
+  state.restaurantCoords = {};
+  document.getElementById('loc-input').value = '';
+  document.getElementById('loc-result').innerHTML = '';
+  document.getElementById('loc-meta').textContent = 'NOT SET';
+  document.getElementById('rest-geocode-row').style.display = 'none';
+  document.getElementById('rest-progress-wrap').style.display = 'none';
+  if (state.aggregated) runAnalysis();
+}
+
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180) * Math.cos(lat2*Math.PI/180) * Math.sin(dLng/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+/* =======================================================================
+   SIGNAL AGGREGATION (per restaurant)
+   ======================================================================= */
+function parseMappingWeight(v) {
+  if (v == null) return 0.5;
+  const s = String(v).trim().toUpperCase();
+  if (s === 'PRIMARY') return 1.0;
+  if (s === 'SECONDARY') return 0.5;
+  const num = parseFloat(s);
+  if (!isNaN(num)) return Math.max(0.1, Math.min(2.0, num));
+  return 0.5;
+}
+
+function trimmedMean(arr, pct = 0.1) {
+  const sorted = [...arr].sort((a, b) => a - b);
+  const n = sorted.length;
+  const trim = Math.floor(n * pct);
+  if (trim > 0 && n > 2 * trim) {
+    const trimmed = sorted.slice(trim, n - trim);
+    return trimmed.reduce((s, x) => s + x, 0) / trimmed.length;
+  }
+  return sorted.reduce((s, x) => s + x, 0) / n;
+}
+
+function aggregateSignals() {
+  const tierMap = getActiveTierMap();
+  const profile = getActiveProfile();
+
+  // --- Build name lookup across all files that have names ---
+  const nameLookup = new Map();
+  if (state.files.image) {
+    for (const row of state.files.image) {
+      if (row.name && row.name.trim() && !nameLookup.has(row.res_id)) {
+        nameLookup.set(row.res_id, row.name.trim());
+      }
+    }
+  }
+  if (state.files.review) {
+    for (const row of state.files.review) {
+      if (row.name && row.name.trim() && !nameLookup.has(row.res_id)) {
+        nameLookup.set(row.res_id, row.name.trim());
+      }
+    }
+  }
+
+  // --- Build union of res_ids across all uploaded signal files ---
+  const resIds = new Set();
+  if (state.files.image) state.files.image.forEach(r => resIds.add(r.res_id));
+  if (state.files.review) state.files.review.forEach(r => resIds.add(r.res_id));
+  if (state.files.tag) state.files.tag.forEach(r => resIds.add(r.res_id));
+
+  // --- Initialize candidates ---
+  const candidates = new Map();
+  for (const resId of resIds) {
+    const name = nameLookup.get(resId) || `#${resId}`;
+    let lat = null, lng = null;
+    if (state.restaurantCoords[resId]) {
+      lat = state.restaurantCoords[resId].lat;
+      lng = state.restaurantCoords[resId].lng;
+    }
+    candidates.set(resId, {
+      res_id: resId,
+      name: name,
+      lat, lng,
+      img_raw: null, img_conf: 0, img_count: 0, img_cos_avg: 0,
+      rev_raw: null, rev_conf: 0, rev_count: 0,
+      tag_raw: null, tag_conf: 0, matched_tags: [], matched_tag_count: 0,
+      dist_km: null, dist_raw: null, dist_conf: 0
+    });
+  }
+
+  // --- IMAGE scoring ---
+  // Cosine similarity for image-keyword matching caps around 0.40.
+  // Normalize on fixed scale: 0 → 0.0, 0.35+ → ~1.0, 0.40 = absolute max.
+  // Count dampening only below 5 photos — above that, score is stable.
+  if (state.files.image) {
+    const imgGroups = new Map();
+    for (const row of state.files.image) {
+      if (!candidates.has(row.res_id)) continue;
+      if (!imgGroups.has(row.res_id)) imgGroups.set(row.res_id, []);
+      imgGroups.get(row.res_id).push(row);
+    }
+
+    const COSINE_FLOOR = 0.20;  // below this = no romantic signal
+    const COSINE_CEIL = 0.40;   // above this = perfect romantic signal
+    const IMG_COUNT_THRESHOLD = 5;  // above this, no count dampening
+
+    imgGroups.forEach((imgs, resId) => {
+      const c = candidates.get(resId);
+      c.img_count = imgs.length;
+      c.img_cos_avg = imgs.reduce((s, i) => s + i.cosine_score, 0) / imgs.length;
+
+      // Quality-weighted average cosine
+      let weightedSum = 0, totalQ = 0;
+      for (const img of imgs) {
+        const q = Math.max(0.01, Math.min(100, img.photo_quality)) / 100;
+        weightedSum += img.cosine_score * q;
+        totalQ += q;
+      }
+      const avgCosine = totalQ > 0 ? weightedSum / totalQ : c.img_cos_avg;
+
+      // Normalize on fixed scale [FLOOR, CEIL] → [0, 1]
+      const normalized = Math.max(0, Math.min(1, (avgCosine - COSINE_FLOOR) / (COSINE_CEIL - COSINE_FLOOR)));
+
+      // Count dampening: only below threshold
+      // Below 5 photos → mild dampening. Above 5 → score used as-is.
+      let dampening = 1.0;
+      if (imgs.length < IMG_COUNT_THRESHOLD) {
+        dampening = imgs.length / IMG_COUNT_THRESHOLD;  // linear: 1→0.2, 3→0.6, 5→1.0
+      }
+
+      c.img_raw = normalized * dampening;
+      c.img_raw_undampened = normalized;
+      c.img_dampening = dampening;
+      c.img_threshold = IMG_COUNT_THRESHOLD;
+      c.img_avg_cosine_raw = avgCosine;
+      c.img_conf = 1.0;
+    });
+  }
+
+  // --- REVIEW scoring: use romantic_score directly ---
+  // The score is pre-computed by LLM analysis of reviews. Trust it as-is.
+  // Just normalize to [0, 1] via min-max if needed.
+  if (state.files.review) {
+    const revLookup = new Map();
+    for (const row of state.files.review) {
+      if (!candidates.has(row.res_id)) continue;
+      revLookup.set(row.res_id, row);
+    }
+
+    const allScores = [...revLookup.values()].map(r => r.romantic_score).filter(v => !isNaN(v));
+    if (allScores.length > 0) {
+      const rMin = Math.min(...allScores), rMax = Math.max(...allScores);
+
+      revLookup.forEach((rev, resId) => {
+        const c = candidates.get(resId);
+        c.rev_count = rev.review_count;
+        c.rev_raw_original = rev.romantic_score;
+        c.rev_verdict = rev.verdict;
+        c.rev_positive = rev.positive_signals;
+        c.rev_negative = rev.negative_signals;
+        c.rev_conf = 1.0;
+
+        // Normalize based on detected scale:
+        // If max > 1 (e.g., 0–100 scale) → divide by 100
+        // If already 0–1 → use as-is
+        if (rMax > 1) {
+          c.rev_raw = rev.romantic_score / 100;
+        } else {
+          c.rev_raw = rev.romantic_score;
+        }
+
+        if (rev.sub_scores) {
+          try {
+            c.rev_sub_scores = typeof rev.sub_scores === 'string' ? JSON.parse(rev.sub_scores) : rev.sub_scores;
+          } catch (e) { c.rev_sub_scores = rev.sub_scores; }
+        }
+      });
+    }
+  }
+
+  // --- TAG scoring: simple tier weight sum + min-max normalization ---
+  // User curated the tier weights — trust them directly. No IDF, no count dampening.
+  // Score = sum of (tier_weight × mapping_weight) for matched attributes
+  // Negative tags apply multiplicative penalty.
+  // Final score = min-max normalized across candidates.
+  if (state.files.tag) {
+    const tierMapKeys = Object.keys(tierMap);
+    console.log(`[Tag Scoring] Tier map: ${tierMapKeys.length} entries.`);
+    if (tierMapKeys.length === 0) {
+      console.warn('[Tag Scoring] Tier map EMPTY — upload Tier Weights CSV.');
+    }
+
+    const tagGroups = new Map();
+    for (const row of state.files.tag) {
+      if (!candidates.has(row.res_id)) continue;
+      if (!tagGroups.has(row.res_id)) tagGroups.set(row.res_id, []);
+      tagGroups.get(row.res_id).push(row);
+    }
+
+    const rawScores = [];
+    tagGroups.forEach((tags, resId) => {
+      const c = candidates.get(resId);
+      let positiveSum = 0, negativeSum = 0, matchedPositive = 0, matchedNegative = 0;
+      const matchedList = [];
+
+      for (const t of tags) {
+        const key = `${t.tag_type}|${t.tag_name}`;
+        const tierWt = tierMap[key];
+        if (tierWt == null) continue;
+        const mapWt = parseMappingWeight(t.mapping_weight);
+        const contrib = tierWt * mapWt;
+
+        if (contrib >= 0) {
+          positiveSum += contrib;
+          matchedPositive++;
+        } else {
+          negativeSum += Math.abs(contrib);
+          matchedNegative++;
+        }
+        matchedList.push({ name: t.tag_name, type: t.tag_type, tier: tierWt, map: mapWt, contrib });
+      }
+
+      // Penalty: negative tags apply multiplicative discount to positive score
+      const penaltyMultiplier = negativeSum > 0 ? Math.max(0, 1.0 - negativeSum / Math.max(1, positiveSum + negativeSum)) : 1.0;
+      const netScore = positiveSum * penaltyMultiplier;
+
+      c.tag_raw_score = netScore;
+      c.tag_positive_sum = positiveSum;
+      c.tag_negative_sum = negativeSum;
+      c.tag_penalty = penaltyMultiplier;
+      c.tag_matched_positive = matchedPositive;
+      c.tag_matched_negative = matchedNegative;
+      c.matched_tags = matchedList.sort((a, b) => Math.abs(b.contrib) - Math.abs(a.contrib));
+      c.matched_tag_count = matchedPositive + matchedNegative;
+      c.tag_conf = 1.0;  // tags are structured data, always confident
+      rawScores.push(netScore);
+    });
+
+    // Min-max normalize across candidates → [0, 1]
+    if (rawScores.length > 0) {
+      const tMin = Math.min(...rawScores);
+      const tMax = Math.max(...rawScores);
+      const tRange = tMax - tMin || 1;
+      candidates.forEach(c => {
+        if (c.tag_raw_score != null) {
+          c.tag_raw = (c.tag_raw_score - tMin) / tRange;
+        }
+      });
+      console.log(`[Tag Scoring] Range: ${tMin.toFixed(2)} – ${tMax.toFixed(2)}. ${rawScores.filter(s => s > 0).length}/${candidates.size} restaurants scored.`);
+    }
+  }
+
+  // --- DISTANCE (if location set) ---
+  if (state.location) {
+    candidates.forEach(c => {
+      if (c.lat != null && c.lng != null && !isNaN(c.lat) && !isNaN(c.lng)) {
+        c.dist_km = haversineKm(state.location.lat, state.location.lng, c.lat, c.lng);
+        c.dist_raw = Math.exp(-c.dist_km / state.hyper.decay);
+        c.dist_conf = 1.0;
+      }
+    });
+  }
+
+  return [...candidates.values()];
+}
+
+/* =======================================================================
+   QUALITY-BASED AUTO-WEIGHT CALIBRATION
+   ======================================================================= */
+function computeQuality(aggregated) {
+  const q = state.quality;
+  const N = aggregated.length;
+
+  function signalStats(extractor) {
+    const vals = aggregated.map(extractor).filter(v => v != null && !isNaN(v));
+    const coverage = vals.length / N;
+    if (vals.length < 2) return { coverage, meanConf: 0, std: 0, present: vals.length > 0 };
+    const mean = vals.reduce((s, x) => s + x, 0) / vals.length;
+    const variance = vals.reduce((s, x) => s + (x - mean) ** 2, 0) / vals.length;
+    const std = Math.sqrt(variance);
+    return { coverage, std, present: true };
+  }
+
+  q.image = { ...signalStats(c => c.img_raw), meanConf: avg(aggregated.map(c => c.img_conf)), present: !!state.files.image };
+  q.review = { ...signalStats(c => c.rev_raw), meanConf: avg(aggregated.map(c => c.rev_conf)), present: !!state.files.review };
+  q.tag = { ...signalStats(c => c.tag_raw), meanConf: avg(aggregated.map(c => c.tag_conf)), present: !!state.files.tag };
+
+  // Auto weights: image and review get more weight than tags
+  // Base shares: image=35, review=35, tag=30 (before quality adjustment)
+  const signals = ['image', 'review', 'tag'];
+  const baseShares = { image: 0.35, review: 0.35, tag: 0.30 };
+  const qualities = {};
+  let presentCount = 0;
+  for (const s of signals) {
+    if (!q[s].present) { qualities[s] = 0; continue; }
+    presentCount++;
+    const quality = Math.max(0.05, q[s].coverage * q[s].meanConf * (0.1 + q[s].std));
+    qualities[s] = quality;
+  }
+
+  // Blend base share with quality: 60% base, 40% quality-driven
+  const blendFactor = 0.6;
+  let total = 0;
+  const blended = {};
+  const qualTotal = Object.values(qualities).reduce((a, b) => a + b, 0) || 1;
+  for (const s of signals) {
+    if (!q[s].present) { blended[s] = 0; continue; }
+    const qualShare = qualities[s] / qualTotal;
+    blended[s] = blendFactor * baseShares[s] + (1 - blendFactor) * qualShare;
+    total += blended[s];
+  }
+
+  // Normalize to 100
+  const weights = {};
+  for (const s of signals) {
+    weights[s] = total > 0 ? Math.round(blended[s] / total * 100) : 0;
+  }
+  state.weights.auto = weights;
+}
+
+function avg(arr) {
+  const filtered = arr.filter(v => v != null && !isNaN(v));
+  if (filtered.length === 0) return 0;
+  return filtered.reduce((s, x) => s + x, 0) / filtered.length;
+}
+
+/* =======================================================================
+   COMPOSITE SCORING — Simple weighted average of normalized signals
+   composite = Σ(weight_i × score_i) / Σ(weight_i)  for active signals
+   ======================================================================= */
+function computeComposite(candidates) {
+  const w = getEffectiveWeights();
+
+  const scored = candidates.map(c => {
+    const signals = [
+      { key: 'image', score: c.img_raw, conf: c.img_conf, w: w.image / 100 },
+      { key: 'review', score: c.rev_raw, conf: c.rev_conf, w: w.review / 100 },
+      { key: 'tag', score: c.tag_raw, conf: c.tag_conf, w: w.tag / 100 }
+    ];
+
+    // Filter to signals that have data and weight
+    const active = signals.filter(s => s.score != null && !isNaN(s.score) && s.w > 0);
+
+    if (active.length === 0) {
+      return { ...c, composite: 0, active_signals: [] };
+    }
+
+    // Simple weighted average — normalize weights to sum to 1 among active signals
+    const totalW = active.reduce((s, a) => s + a.w, 0);
+    const composite = active.reduce((s, a) => s + (a.w / totalW) * a.score, 0);
+
+    return { ...c, composite, active_signals: active };
+  });
+
+  scored.sort((a, b) => b.composite - a.composite);
+  scored.forEach((c, i) => { c.rank_new = i + 1; });
+  return scored;
+}
+
+function getEffectiveWeights() {
+  const w = state.weights.mode === 'auto' ? state.weights.auto : state.weights.manual;
+  const total = w.image + w.review + w.tag;
+  if (total === 0) return { image: 35, review: 35, tag: 30 };
+  return {
+    image: (w.image / total) * 100,
+    review: (w.review / total) * 100,
+    tag: (w.tag / total) * 100
+  };
+}
+
+/* =======================================================================
+   RUN ANALYSIS
+   ======================================================================= */
+function runAnalysis() {
+  if (!state.files.image && !state.files.review && !state.files.tag) {
+    toast('Upload at least one signal file (Image, Review, or Tag)', 'err');
+    return;
+  }
+  try {
+    const aggregated = aggregateSignals();
+    computeQuality(aggregated);
+    state.aggregated = aggregated;
+
+    // Switch to auto weight mode by default
+    state.weights.mode = 'auto';
+    document.getElementById('wt-auto').classList.add('active');
+    document.getElementById('wt-manual').classList.remove('active');
+
+    // Show diag + main sections
+    document.getElementById('diag-section').style.display = 'block';
+    document.getElementById('main-grid').style.display = 'grid';
+    document.getElementById('export-btn').disabled = false;
+    document.getElementById('pipeline-status').classList.add('active');
+    document.getElementById('pipeline-status').innerHTML = '<span class="dot"></span>ACTIVE';
+    document.getElementById('analyze-meta').textContent = `${aggregated.length} CANDIDATES`;
+
+    renderDiagnostics();
+    renderWeights();
+    renderTable();
+    toast(`Analyzed ${aggregated.length} candidates`, 'ok');
+  } catch (err) {
+    toast('Analysis failed: ' + err.message, 'err');
+    console.error(err);
+  }
+}
+
+/* =======================================================================
+   RENDERING
+   ======================================================================= */
+function renderDiagnostics() {
+  const q = state.quality;
+  const w = state.weights.mode === 'auto' ? state.weights.auto : state.weights.manual;
+  const signals = [
+    { key: 'image', name: 'Image', color: 'var(--sig-image)' },
+    { key: 'review', name: 'Review', color: 'var(--sig-review)' },
+    { key: 'tag', name: 'Tag', color: 'var(--sig-tag)' }
+  ];
+
+  const html = signals.map(s => {
+    const qi = q[s.key];
+    const weight = w[s.key] || 0;
+    const disabled = !qi.present;
+    return `
+      <div class="diag-card ${disabled ? 'disabled' : ''}">
+        <div class="diag-header">
+          <div class="diag-name">
+            <span class="sig-dot" style="width:6px;height:6px;border-radius:50%;background:${s.color}"></span>${s.name}
+          </div>
+          <div class="diag-weight" style="color:${s.color}">${disabled ? '—' : Math.round(weight) + '%'}</div>
+        </div>
+        <div class="diag-stats">
+          <div><span class="diag-stat-label">COV</span> <span class="diag-stat-val">${disabled ? '—' : (qi.coverage * 100).toFixed(0) + '%'}</span></div>
+          <div><span class="diag-stat-label">CONF</span> <span class="diag-stat-val">${disabled ? '—' : (qi.meanConf * 100).toFixed(0) + '%'}</span></div>
+          <div><span class="diag-stat-label">σ</span> <span class="diag-stat-val">${disabled ? '—' : qi.std.toFixed(2)}</span></div>
+        </div>
+        <div class="diag-coverage-bar">
+          <div class="diag-coverage-fill" style="width:${disabled ? 0 : qi.coverage * 100}%; background:${s.color}"></div>
+        </div>
+      </div>
+    `;
+  }).join('');
+  document.getElementById('diag-grid').innerHTML = html;
+}
+
+function renderWeights() {
+  const w = state.weights.mode === 'auto' ? state.weights.auto : state.weights.manual;
+  const eff = getEffectiveWeights();
+  const signals = ['image', 'review', 'tag'];
+
+  for (const s of signals) {
+    const valEl = document.querySelector(`[data-val="${s}"]`);
+    const sliderEl = document.querySelector(`[data-slider="${s}"]`);
+    const rowEl = document.querySelector(`.weight-row[data-signal="${s}"]`);
+    if (!valEl || !sliderEl || !rowEl) continue;
+    const disabled = !state.quality[s].present;
+
+    valEl.textContent = disabled ? '—' : Math.round(eff[s]) + '%';
+    valEl.classList.toggle('auto-lock', state.weights.mode === 'auto');
+    valEl.classList.toggle('manual', state.weights.mode === 'manual' && !disabled);
+    sliderEl.value = w[s];
+    sliderEl.disabled = state.weights.mode === 'auto' || disabled;
+    rowEl.style.opacity = disabled ? 0.4 : 1;
+  }
+
+  // Stack bar
+  const stack = document.getElementById('weight-stack').children;
+  stack[0].style.width = eff.image + '%';
+  stack[1].style.width = eff.review + '%';
+  stack[2].style.width = eff.tag + '%';
+}
+
+function renderTable() {
+  if (!state.aggregated) return;
+  const scored = computeComposite(state.aggregated);
+  const maxComp = Math.max(...scored.map(c => c.composite));
+  const minComp = Math.min(...scored.map(c => c.composite));
+  const compRange = maxComp - minComp || 1;
+
+  // Summary stats
+  const sortedScores = [...scored].map(c => c.composite).sort((a, b) => a - b);
+  const median = sortedScores[Math.floor(sortedScores.length / 2)];
+  const activeSignals = ['image', 'review', 'tag'].filter(s => state.quality[s].present);
+
+  document.getElementById('top-scorer').textContent = scored[0] ? `${scored[0].name.substring(0, 20)}` : '—';
+  document.getElementById('median-score').textContent = median ? median.toFixed(3) : '—';
+  document.getElementById('candidate-count').textContent = scored.length;
+  document.getElementById('active-signals').textContent = activeSignals.length + ' / 3';
+  document.getElementById('table-meta').textContent = `${scored.length} CANDIDATES · ${activeSignals.length} ACTIVE SIGNALS`;
+
+  // Table body
+  const tbody = document.getElementById('rank-body');
+  tbody.innerHTML = '';
+  for (const c of scored) {
+    const rankClass = c.rank_new <= 3 ? 'top3' : '';
+
+    const fmtScore = (v, conf) => {
+      if (v == null || isNaN(v)) return '<span class="score-val muted">—</span>';
+      return `<span class="score-val" style="opacity:${0.5 + conf * 0.5}">${v.toFixed(2)}</span>`;
+    };
+    const fmtBar = (v, color) => {
+      if (v == null || isNaN(v)) return '';
+      return `<div class="score-bar-wrap"><div class="score-bar" style="width:${v * 100}%;background:${color}"></div></div>`;
+    };
+    const compNorm = (c.composite - minComp) / compRange;
+
+    const tr = document.createElement('tr');
+    tr.dataset.resId = c.res_id;
+    if (state.expanded === c.res_id) tr.classList.add('expanded');
+    tr.innerHTML = `
+      <td class="center"><span class="expand-icon">▸</span></td>
+      <td class="rank-cell center"><span class="rank-badge ${rankClass}">${c.rank_new}</span></td>
+      <td class="name-cell">${c.name}<span class="res-id">#${c.res_id}</span></td>
+      <td class="score-cell">${fmtScore(c.img_raw, c.img_conf)}${fmtBar(c.img_raw, 'var(--sig-image)')}</td>
+      <td class="score-cell">${fmtScore(c.rev_raw, c.rev_conf)}${fmtBar(c.rev_raw, 'var(--sig-review)')}</td>
+      <td class="score-cell">${fmtScore(c.tag_raw, c.tag_conf)}${fmtBar(c.tag_raw, 'var(--sig-tag)')}</td>
+      <td class="composite-cell">
+        <div class="comp-wrap">
+          <div class="comp-bar-wrap"><div class="comp-bar" style="width:${compNorm * 100}%"></div></div>
+          <div class="comp-val">${c.composite.toFixed(3)}</div>
+        </div>
+      </td>
+    `;
+    tr.onclick = () => { state.expanded = state.expanded === c.res_id ? null : c.res_id; renderTable(); };
+    tbody.appendChild(tr);
+
+    if (state.expanded === c.res_id) {
+      tbody.appendChild(buildDetailRow(c));
+    }
+  }
+}
+
+function buildDetailRow(c) {
+  const tr = document.createElement('tr');
+  tr.className = 'detail-row';
+
+  const signals = [
+    { key: 'image', name: 'Image', color: 'var(--sig-image)', score: c.img_raw, conf: c.img_conf, extras: [
+      ['Photos', c.img_count],
+      ['Avg cosine', c.img_avg_cosine_raw?.toFixed(3) ?? c.img_cos_avg?.toFixed(3) ?? '—'],
+      ['Normalized (0.20–0.40 scale)', c.img_raw_undampened?.toFixed(3) ?? '—'],
+      ['Count dampening', c.img_count >= 5 ? 'none (≥5 photos)' : `×${c.img_dampening?.toFixed(2) ?? '—'}`],
+    ]},
+    { key: 'review', name: 'Review', color: 'var(--sig-review)', score: c.rev_raw, conf: c.rev_conf, extras: [
+      ['Reviews analyzed', c.rev_count || '—'],
+      ['Romantic score', c.rev_raw_original?.toFixed(3) ?? c.rev_raw?.toFixed(3) ?? '—'],
+      ['Verdict', c.rev_verdict || '—'],
+    ]},
+    { key: 'tag', name: 'Tag', color: 'var(--sig-tag)', score: c.tag_raw, conf: c.tag_conf, extras: [
+      ['Matched', `${c.tag_matched_positive || 0}↑ ${c.tag_matched_negative || 0}↓`],
+      ['Positive sum', c.tag_positive_sum?.toFixed(2) ?? '—'],
+      ['Negative sum', c.tag_negative_sum?.toFixed(2) ?? '—'],
+      ['Penalty', c.tag_penalty != null ? `×${c.tag_penalty.toFixed(2)}` : '—'],
+      ['Net score', c.tag_raw_score?.toFixed(2) ?? '—'],
+    ]}
+  ];
+
+  const signalCards = signals.map(s => {
+    // Compute this signal's contribution to composite
+    const activeForComp = signals.filter(x => x.score != null && !isNaN(x.score));
+    const ew = getEffectiveWeights();
+    const sigWeights = { image: ew.image, review: ew.review, tag: ew.tag };
+    const activeWeightTotal = activeForComp.reduce((sum, x) => sum + (sigWeights[x.key] || 0), 0);
+    const normW = activeWeightTotal > 0 ? (sigWeights[s.key] || 0) / activeWeightTotal : 0;
+    const contrib = s.score != null ? normW * s.score : null;
+
+    return `
+      <div class="detail-signal ${s.score == null ? 'disabled' : ''}">
+        <div class="detail-signal-head">
+          <div class="detail-signal-name">
+            <span class="sig-dot" style="width:6px;height:6px;border-radius:50%;background:${s.color}"></span>${s.name}
+          </div>
+          <div style="font-size:11px;font-family:var(--mono);color:${s.color};font-weight:700">${s.score != null ? s.score.toFixed(3) : '—'}</div>
+        </div>
+        <div class="detail-signal-stats">
+          ${s.extras.map(([k, v]) => `<div><span class="k">${k}</span> <span class="v">${v}</span></div>`).join('')}
+          <div><span class="k">Confidence</span> <span class="v">${(s.conf * 100).toFixed(0)}%</span></div>
+          <div><span class="k">Weight</span> <span class="v">${(normW * 100).toFixed(0)}%</span></div>
+        </div>
+        ${contrib != null ? `<div class="detail-signal-contrib"><span class="k" style="color:var(--text-4)">Contribution</span> <span style="float:right;color:${s.color};font-weight:700">+${contrib.toFixed(4)}</span></div>` : ''}
+      </div>
+    `;
+  }).join('');
+
+  // Review signals (positive/negative)
+  let reviewHtml = '';
+  if (c.rev_positive || c.rev_negative || c.rev_sub_scores) {
+    let parts = [];
+    if (c.rev_positive) {
+      const signals = String(c.rev_positive).split(/[,;|]/).map(s => s.trim()).filter(Boolean);
+      if (signals.length > 0) {
+        parts.push(`<div style="margin-bottom:4px"><span style="color:var(--text-4);font-size:10px;text-transform:uppercase;letter-spacing:0.06em">Positive signals</span></div>`);
+        parts.push(`<div class="tag-chips">${signals.map(s => `<span class="chip pos">${s}</span>`).join('')}</div>`);
+      }
+    }
+    if (c.rev_negative) {
+      const signals = String(c.rev_negative).split(/[,;|]/).map(s => s.trim()).filter(Boolean);
+      if (signals.length > 0) {
+        parts.push(`<div style="margin-top:6px;margin-bottom:4px"><span style="color:var(--text-4);font-size:10px;text-transform:uppercase;letter-spacing:0.06em">Negative signals</span></div>`);
+        parts.push(`<div class="tag-chips">${signals.map(s => `<span class="chip neg">${s}</span>`).join('')}</div>`);
+      }
+    }
+    if (c.rev_sub_scores && typeof c.rev_sub_scores === 'object') {
+      parts.push(`<div style="margin-top:6px;margin-bottom:4px"><span style="color:var(--text-4);font-size:10px;text-transform:uppercase;letter-spacing:0.06em">Sub-scores</span></div>`);
+      const subChips = Object.entries(c.rev_sub_scores).map(([k,v]) => {
+        const val = typeof v === 'number' ? v.toFixed(1) : v;
+        return `<span class="chip" style="border-color:var(--sig-review)">${k} <span class="contrib" style="color:var(--sig-review)">${val}</span></span>`;
+      }).join('');
+      parts.push(`<div class="tag-chips">${subChips}</div>`);
+    }
+    if (parts.length > 0) {
+      reviewHtml = `<div style="margin-top:8px">${parts.join('')}</div>`;
+    }
+  }
+
+  // Tag chips
+  let tagHtml = '';
+  if (c.matched_tags && c.matched_tags.length > 0) {
+    tagHtml = `
+      <div style="margin-top: 8px">
+        <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-3);margin-bottom:6px">Matched Tags · Tier × MapWt = Contribution</div>
+        <div class="tag-chips">
+          ${c.matched_tags.map(t => {
+            const pos = t.contrib >= 0;
+            return `<span class="chip ${pos?'pos':'neg'}">${t.name} <span class="contrib ${pos?'pos':'neg'}">${pos?'+':''}${t.contrib.toFixed(2)}</span></span>`;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  // Math box — simple weighted average
+  const ew = getEffectiveWeights();
+  const active = [
+    { key: 'image', score: c.img_raw, w: ew.image },
+    { key: 'review', score: c.rev_raw, w: ew.review },
+    { key: 'tag', score: c.tag_raw, w: ew.tag }
+  ].filter(s => s.score != null && !isNaN(s.score) && s.w > 0);
+
+  const totalW = active.reduce((s, a) => s + a.w, 0);
+  let mathHtml = `<span class="step">Weighted Average (normalized weights)</span>\n`;
+  for (const a of active) {
+    const normW = (a.w / totalW * 100).toFixed(0);
+    mathHtml += `  ${a.key.padEnd(9)} ${normW}% × ${a.score.toFixed(3)} = <span class="hl">${(a.w / totalW * a.score).toFixed(4)}</span>\n`;
+  }
+  mathHtml += `\n  ─────────────────────────────────────────\n`;
+  const label = (CONTEXT_PROFILES[state.activeContext || 'romantic']?.label || 'Affinity');
+  mathHtml += `  <span class="step" style="display:inline">${label} Score</span>  = <span class="acc">${c.composite.toFixed(4)}</span>`;
+
+  tr.innerHTML = `
+    <td colspan="7">
+      <div class="detail-content">
+        <div class="detail-grid">${signalCards}</div>
+        ${reviewHtml}
+        ${tagHtml}
+        <div style="margin-top:14px">
+          <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-3);margin-bottom:6px">Composite Math</div>
+          <div class="math-box" style="white-space:pre">${mathHtml}</div>
+        </div>
+      </div>
+    </td>
+  `;
+  return tr;
+}
+
+/* =======================================================================
+   CONTROLS
+   ======================================================================= */
+function setWeightMode(mode) {
+  state.weights.mode = mode;
+  document.getElementById('wt-auto').classList.toggle('active', mode === 'auto');
+  document.getElementById('wt-manual').classList.toggle('active', mode === 'manual');
+  // If switching to manual, seed from current auto
+  if (mode === 'manual') {
+    state.weights.manual = { ...state.weights.auto };
+  }
+  renderWeights();
+  renderDiagnostics();
+  renderTable();
+}
+
+function onSliderChange(signal) {
+  if (state.weights.mode !== 'manual') return;
+  const slider = document.querySelector(`[data-slider="${signal}"]`);
+  state.weights.manual[signal] = parseInt(slider.value);
+  renderWeights();
+  renderDiagnostics();
+  renderTable();
+}
+
+function onHyperChange() {
+  // No hyperparameters in simplified mode
+  if (state.aggregated) renderTable();
+}
+
+function resetAll() {
+  if (!confirm('Reset all data and settings?')) return;
+  for (const k of Object.keys(state.files)) state.files[k] = null;
+  state.location = null;
+  state.restaurantCoords = {};
+  state.aggregated = null;
+  state.expanded = null;
+  document.querySelectorAll('.drop-zone').forEach(z => {
+    z.classList.remove('loaded', 'error');
+    const optional = z.classList.contains('optional');
+    z.querySelector('.dz-status').textContent = optional ? '· Drop file (optional)' : '· Drop file';
+    const clearBtn = z.querySelector('.dz-clear');
+    if (clearBtn) clearBtn.remove();
+    z.querySelector('input[type="file"]').value = '';
+  });
+  document.getElementById('loc-input').value = '';
+  document.getElementById('loc-result').innerHTML = '';
+  document.getElementById('loc-meta').textContent = 'NOT SET';
+  document.getElementById('rest-geocode-row').style.display = 'none';
+  document.getElementById('rest-progress-wrap').style.display = 'none';
+  document.getElementById('diag-section').style.display = 'none';
+  document.getElementById('main-grid').style.display = 'none';
+  document.getElementById('export-btn').disabled = true;
+  document.getElementById('pipeline-status').classList.remove('active');
+  document.getElementById('pipeline-status').innerHTML = '<span class="dot"></span>AWAITING DATA';
+  updateIngestionMeta();
+}
+
+function exportCSV() {
+  if (!state.aggregated) return;
+  const scored = computeComposite(state.aggregated);
+  const ctx = state.activeContext || 'romantic';
+  const label = CONTEXT_PROFILES[ctx]?.label || ctx;
+  const rows = [
+    ['Rank', 'Res ID', 'Name', `${label} Affinity`, 'Image Score', 'Review Score', 'Tag Score', 'Image Count', 'Reviews Analyzed', 'Matched Tags', 'Context']
+  ];
+  for (const c of scored) {
+    rows.push([
+      c.rank_new, c.res_id, c.name,
+      c.composite.toFixed(4),
+      c.img_raw?.toFixed(4) ?? '',
+      c.rev_raw?.toFixed(4) ?? '',
+      c.tag_raw?.toFixed(4) ?? '',
+      c.img_count || 0,
+      c.rev_count || 0,
+      c.matched_tag_count || 0,
+      ctx
+    ]);
+  }
+  const csv = rows.map(row => row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${ctx}_affinity_${Date.now()}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast(`${label} ranking exported`, 'ok');
+}
+
+function toast(msg, type = '') {
+  const t = document.createElement('div');
+  t.className = 'toast ' + type;
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, 2600);
+}
+
+// Enter key on location input
+document.getElementById('loc-input').addEventListener('keypress', e => {
+  if (e.key === 'Enter') geocodeLocation();
+});
+
+updateIngestionMeta();
+onContextChange();
+</script>
+</body>
+</html>
